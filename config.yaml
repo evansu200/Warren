@@ -1,0 +1,101 @@
+# Warren configuration. Every number that affects a score or a valuation lives here.
+# The UI's Control Room can override weights and DCF assumptions live for a session;
+# "Reset to defaults" returns to the values in this file.
+
+universe: default50          # default50 | sp500 | path/to/tickers.txt|csv
+top: 10
+data_dir: data
+reports_dir: reports
+
+llm_provider: none           # none | ollama | gemini
+ollama_model: llama3.1:8b
+gemini_model: gemini-2.5-flash
+
+# ---- "Ask Warren" chat agent ----
+# auto = Gemini if GEMINI_API_KEY is set, else Ollama if it's running, else offline (answers straight from Warren's data)
+chat_provider: auto           # auto | none | ollama | gemini
+chat_max_tool_steps: 6        # max data lookups per answer
+live_quote_seconds: 60        # live quotes are re-fetched after this many seconds
+
+# ---- Score weights (any positive numbers; normalized to 100%) ----
+weights:
+  business_quality: 35
+  financial_strength: 25
+  capital_allocation: 15
+  valuation: 25
+
+# Points given to a sub-metric whose data is missing (0-100). Unknown is not "good".
+missing_metric_points: 25
+# Max +/- points the qualitative (LLM) layer may add. Only applied if llm_provider != none.
+qualitative_max_adjustment: 10
+
+# ---- Conservative owner-earnings DCF ----
+dcf:
+  base_earnings: avg3         # avg3 (3-yr average owner earnings, conservative) | latest
+  growth_mode: historical     # historical (haircut of past revenue/owner-earnings CAGR) | fixed
+  high_growth_years: 5        # years at the scenario growth rate
+  fade_years: 5               # years fading linearly to terminal growth
+  treasury_spread_floor: 0.04 # discount rate >= 10y Treasury + this spread (if FRED data available)
+  scenarios:
+    bear:
+      growth_multiplier: 0.5
+      growth_floor: 0.0
+      growth_cap: 0.06
+      fixed_growth: 0.02
+      discount_rate: 0.11
+      terminal_growth: 0.02
+    base:
+      growth_multiplier: 0.75
+      growth_floor: 0.0
+      growth_cap: 0.10
+      fixed_growth: 0.05
+      discount_rate: 0.10
+      terminal_growth: 0.025
+    bull:
+      growth_multiplier: 1.0
+      growth_floor: 0.0
+      growth_cap: 0.15
+      fixed_growth: 0.08
+      discount_rate: 0.09
+      terminal_growth: 0.03
+  aggressive:
+    growth_above: 0.12        # flag if a scenario uses growth above this
+    terminal_value_share_above: 0.75
+    min_discount_terminal_spread: 0.06
+    min_history_years: 7
+
+# ---- Hard filters (excluded stocks are logged with the reason) ----
+filters:
+  min_years_of_data: 5
+  max_negative_fcf_recent: 2        # exclude if FCF < 0 in >= this many of the last 3 years
+  max_debt_to_equity: 3.0           # only applied when equity is positive...
+  debt_to_equity_needs_nd_ebitda_above: 2.5  # ...and net debt/EBITDA is also above this (buybacks shrink book equity)
+  max_net_debt_to_ebitda: 4.0
+  min_avg_dollar_volume: 5000000    # average daily $ volume
+  min_market_cap: 1000000000
+  exclude_financials: true
+  # SIC ranges treated as banks/insurers/brokers/REITs (inclusive)
+  financial_sic_ranges: [[6000, 6411], [6798, 6798]]
+
+# ---- Cache TTLs ----
+cache:
+  fundamentals_days: 7
+  prices_days: 1
+  macro_days: 1
+  news_hours: 12
+  filings_text_days: 30
+
+# ---- Free-tier rate limits & budgets ----
+rate_limits:
+  edgar_requests_per_second: 8      # SEC limit is 10/s; we stay below it
+  yahoo_delay_seconds: 1.5          # politeness delay between yfinance tickers
+  finnhub_per_minute: 55
+  fmp_daily_budget: 250
+  alphavantage_daily_budget: 25
+  fetch_batch_size: 60              # max tickers fetched per CLI run (resume next run)
+
+crosscheck_tolerance: 0.10          # flag EDGAR vs yfinance disagreements above 10%
+
+# Windows: also trust the OS certificate store (needed behind antivirus HTTPS scanning / corporate proxies).
+# Verification stays ON either way.
+use_system_cert_store: true
